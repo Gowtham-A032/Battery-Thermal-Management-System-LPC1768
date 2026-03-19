@@ -1,6 +1,6 @@
 #include "LPC17xx.h"
 
-/* ========= DELAY ========== */
+/* ========== DELAY ========== */
 void delay_ms(int ms)
 {
     int i, j;
@@ -8,17 +8,14 @@ void delay_ms(int ms)
         for(j = 0; j < 12000; j++);
 }
 
-/* ========== LCD FUNCTIONS ========= */
-
+/* ========== LCD ========== */
 void lcd_send(unsigned char value, int rs)
 {
-    /* RS = 0 for command, RS = 1 for character */
     if(rs == 0)
-        LPC_GPIO2->FIOCLR = (1<<0);   /* RS LOW = command */
+        LPC_GPIO2->FIOCLR = (1<<0);
     else
-        LPC_GPIO2->FIOSET = (1<<0);   /* RS HIGH = data   */
+        LPC_GPIO2->FIOSET = (1<<0);
 
-    /* Send upper 4 bits */
     LPC_GPIO2->FIOCLR = (1<<4)|(1<<5)|(1<<6)|(1<<7);
     if(value & 0x80) LPC_GPIO2->FIOSET = (1<<7);
     if(value & 0x40) LPC_GPIO2->FIOSET = (1<<6);
@@ -27,7 +24,6 @@ void lcd_send(unsigned char value, int rs)
     LPC_GPIO2->FIOSET = (1<<1); delay_ms(1);
     LPC_GPIO2->FIOCLR = (1<<1); delay_ms(1);
 
-    /* Send lower 4 bits */
     LPC_GPIO2->FIOCLR = (1<<4)|(1<<5)|(1<<6)|(1<<7);
     if(value & 0x08) LPC_GPIO2->FIOSET = (1<<7);
     if(value & 0x04) LPC_GPIO2->FIOSET = (1<<6);
@@ -39,14 +35,14 @@ void lcd_send(unsigned char value, int rs)
 
 void lcd_init(void)
 {
-    LPC_GPIO2->FIODIR = 0xFF;     /* All Port2 pins as output */
+    LPC_GPIO2->FIODIR = 0xFF;
     delay_ms(20);
     lcd_send(0x33, 0);
     lcd_send(0x32, 0);
-    lcd_send(0x28, 0);            /* 4-bit, 2 line */
-    lcd_send(0x0C, 0);            /* Display ON */
-    lcd_send(0x06, 0);            /* Auto increment */
-    lcd_send(0x01, 0);            /* Clear */
+    lcd_send(0x28, 0);
+    lcd_send(0x0C, 0);
+    lcd_send(0x06, 0);
+    lcd_send(0x01, 0);
     delay_ms(5);
 }
 
@@ -60,67 +56,56 @@ void lcd_print(char *str)
     }
 }
 
-void lcd_row1(void) { lcd_send(0x80, 0); }   /* Go to line 1 */
-void lcd_row2(void) { lcd_send(0xC0, 0); }   /* Go to line 2 */
+void lcd_row1(void) { lcd_send(0x80, 0); }
+void lcd_row2(void) { lcd_send(0xC0, 0); }
 
-/* ======== ADC FUNCTION ======= */
-
+/* ========== ADC ========== */
 int read_temperature(void)
 {
     int adc_value;
     int temperature;
 
-    LPC_SC->PCONP        |= (1<<12);          /* ADC power ON        */
-    LPC_PINCON->PINSEL1  &= ~(3<<14);
-    LPC_PINCON->PINSEL1  |=  (1<<14);         /* P0.23 = ADC pin     */
-    LPC_ADC->ADCR         = (1<<0)|(4<<8)|(1<<21); /* CH0, power up  */
-    LPC_ADC->ADCR        |= (1<<24);          /* Start conversion    */
+    LPC_SC->PCONP       |= (1<<12);
+    LPC_PINCON->PINSEL1 &= ~(3<<14);
+    LPC_PINCON->PINSEL1 |=  (1<<14);
+    LPC_ADC->ADCR        = (1<<0)|(4<<8)|(1<<21);
+    LPC_ADC->ADCR       |= (1<<24);
 
-    while(!(LPC_ADC->ADGDR & (1<<31)));       /* Wait until done     */
+    while(!(LPC_ADC->ADGDR & (1<<31)));
 
     adc_value   = (LPC_ADC->ADGDR >> 4) & 0xFFF;
-    temperature = (adc_value * 330) / 4095;   /* Result in Celsius   */
+    temperature = (adc_value * 330) / 4095;
 
     return temperature;
 }
 
-/* ======= FAN CONTROL ========== */
+/* ========== FAN ========== */
+void fan_on(void)  { LPC_GPIO1->FIOSET = (1<<20); }
+void fan_off(void) { LPC_GPIO1->FIOCLR = (1<<20); }
 
-void fan_on(void)
-{
-    LPC_GPIO1->FIOSET = (1<<20);   /* P1.20 HIGH = Fan ON */
-}
-
-void fan_off(void)
-{
-    LPC_GPIO1->FIOCLR = (1<<20);   /* P1.20 LOW = Fan OFF */
-}
-
-
+/* ========== MAIN ========== */
 int main(void)
 {
-    int temp;
+    int  temp;
     char buf[16];
 
-    LPC_GPIO1->FIODIR |= (1<<20);  /* P1.20 as output */
-
+    LPC_GPIO1->FIODIR |= (1<<20);
     lcd_init();
 
     while(1)
     {
         temp = read_temperature();
 
-        /* Convert temperature number to string */
-        buf[0] = 'T';
-        buf[1] = 'e';
-        buf[2] = 'm';
-        buf[3] = 'p';
-        buf[4] = ':';
-        buf[5] = ' ';
-        buf[6] = '0' + (temp / 10);   /* tens digit  */
-        buf[7] = '0' + (temp % 10);   /* units digit */
-        buf[8] = ' ';
-        buf[9] = 'C';
+        buf[0]  = 'T';
+        buf[1]  = 'e';
+        buf[2]  = 'm';
+        buf[3]  = 'p';
+        buf[4]  = ':';
+        buf[5]  = ' ';
+        buf[6]  = '0' + (temp / 10);
+        buf[7]  = '0' + (temp % 10);
+        buf[8]  = ' ';
+        buf[9]  = 'C';
         buf[10] = '\0';
 
         lcd_row1();
